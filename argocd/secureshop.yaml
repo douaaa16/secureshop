@@ -1,0 +1,25 @@
+# Argo CD : ce qui est dans la branche main de GitHub décide de ce qui tourne.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: secureshop
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/douaaa16/secureshop.git
+    targetRevision: main
+    path: .
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: secureshop
+  syncPolicy:
+    automated:
+      # selfHeal : annule les changements faits à la main dans Kubernetes.
+      selfHeal: true
+      # prune : supprime ce qui a été retiré de GitHub.
+      prune: true
+    syncOptions:
+      - ServerSideApply=true

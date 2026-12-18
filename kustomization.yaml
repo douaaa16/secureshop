@@ -16,6 +16,6 @@ configMapGenerator:
 # Images publiées et signées par le pipeline. Le tag est le numéro du commit.
 images:
   - name: ghcr.io/douaaa16/secureshop-api
-    newTag: e536ee41bc5d758809c8257ab28d0dc44b133d0f
+    newTag: 6a5b02d9e6f151aa1eb7adc4fd9a2486175eb75c
   - name: ghcr.io/douaaa16/secureshop-web
-    newTag: e536ee41bc5d758809c8257ab28d0dc44b133d0f
+    newTag: 6a5b02d9e6f151aa1eb7adc4fd9a2486175eb75c
