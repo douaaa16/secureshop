@@ -1,0 +1,62 @@
+# SecureShop
+
+Application de démonstration du PFA « Mise en place d'une chaîne CI/CD sécurisée (DevSecOps) ».
+
+> **Attention :** cette application contient des vulnérabilités volontaires.
+> Ne la mets jamais en ligne et n'y place aucun vrai mot de passe.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  N[Navigateur] --> W[web : nginx + React]
+  W -->|/api| A[api : FastAPI]
+  A --> D[(db : PostgreSQL)]
+```
+
+| Dossier | Contenu |
+|---|---|
+| `web/` | Site React, servi par nginx |
+| `api/` | API Python (FastAPI) et ses tests |
+| `db/` | Création des tables et données de départ |
+| `.github/workflows/ci.yml` | Pipeline CI |
+
+## Lancer l'application
+
+Il faut Docker avec Docker Compose.
+
+```bash
+cp .env.example .env
+docker compose up --build --detach --wait
+```
+
+Ouvre ensuite <http://localhost:8080>.
+
+Arrêter : `docker compose down`. Arrêter et effacer les données : `docker compose down --volumes`.
+
+## Pipeline (phase 1)
+
+1. **API** : lint (Ruff) et tests (pytest) avec une base PostgreSQL jetable.
+2. **Web** : lint (ESLint) et build (Vite).
+3. **Images** : construction des images, démarrage et vérification que l'application répond.
+
+L'étape 3 ne démarre que si les deux premières réussissent.
+
+## Faiblesses volontaires de départ
+
+| Faiblesse | Emplacement | Correction prévue |
+|---|---|---|
+| Injection SQL dans la recherche | `api/app/main.py` | Phase 2 |
+| Conteneur de l'API exécuté en root | `api/Dockerfile` | Phase 3 |
+| Images de base non fixées par digest | `Dockerfile`, `compose.yaml` | Phase 3 |
+| En-têtes de sécurité HTTP absents | `web/nginx.conf` | Phase 4 |
+
+## Mesures « avant »
+
+À remplir après le premier pipeline réussi.
+
+| Mesure | Valeur |
+|---|---|
+| Durée totale du pipeline | |
+| Contrôles de sécurité automatiques | 0 |
+| Vulnérabilités détectées par le pipeline | 0 |

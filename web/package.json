@@ -1,0 +1,21 @@
+{
+  "name": "secureshop-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@vitejs/plugin-react": "6.3.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
+    "vite": "8.4.4"
+  }
+}

@@ -1,0 +1,89 @@
+# Phase 1 : pipeline de base, sans contrôle de sécurité.
+# Sa durée et ses résultats servent de mesure « avant » pour le rapport.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Moindre privilège : le pipeline peut seulement lire le code.
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API - lint et tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: shop
+          POSTGRES_DB: shop
+          # Base jetable, détruite à la fin du job : ce n'est pas un secret.
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U shop -d shop"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://shop:ci-only@localhost:5432/shop
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      # Chaque action est fixée par son SHA complet, pas par un tag modifiable.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest
+
+  web:
+    name: Web - lint et build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  images:
+    name: Images - build et test de démarrage
+    needs: [api, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DB_PASSWORD: ci-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker compose build
+      - run: docker compose up --detach --wait --wait-timeout 120
+      - name: Le site et l'API répondent
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-all-errors http://127.0.0.1:8080/ > /dev/null
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/products
+      - name: Journaux en cas d'échec
+        if: failure()
+        run: docker compose logs
