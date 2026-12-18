@@ -76,6 +76,16 @@ kubectl apply -k .
 Le mot de passe vient du fichier `.env` local : il n'est jamais dans Git.
 Le site est ensuite sur <http://localhost:8081>.
 
+## Refus des images non signées (Kyverno)
+
+```bash
+kubectl create -f https://github.com/kyverno/kyverno/releases/download/v1.19.2/install.yaml
+kubectl apply -f politiques/images-signees.yaml
+```
+
+Dans l'espace `secureshop`, une image démarre seulement si elle est signée par `ci.yml` sur `main`.
+Seule exception : l'image officielle de PostgreSQL. Essai : `kubectl apply -f demo/pirate.yaml` doit être refusé.
+
 ## Faiblesses volontaires de départ
 
 | Faiblesse | Emplacement | Correction prévue |
