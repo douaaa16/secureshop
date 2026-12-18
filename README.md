@@ -42,13 +42,14 @@ Arrêter : `docker compose down`. Arrêter et effacer les données : `docker com
 
 L'étape 3 ne démarre que si les étapes 1 et 2 et tous les contrôles de sécurité réussissent.
 
-## Contrôles de sécurité (phase 2)
+## Contrôles de sécurité
 
 | Contrôle | Outil | Ce qui bloque le pipeline |
 |---|---|---|
 | Secrets | Gitleaks | Tout secret trouvé, même dans l'historique Git |
 | Code (SAST) | Semgrep | Alertes de niveau `WARNING` et `ERROR` |
 | Dépendances (SCA) | Trivy | Failles `HIGH` et `CRITICAL` qui ont un correctif |
+| Images `api` et `web` (phase 3) | Trivy | Failles `HIGH` et `CRITICAL` qui ont un correctif |
 
 Chaque exécution enregistre un rapport JSON par outil (onglet Actions, section *Artifacts*).
 

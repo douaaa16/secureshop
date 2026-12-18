@@ -1,7 +1,15 @@
 FROM python:3.13-slim
+
+# Corrections de sécurité de Linux publiées depuis la création de l'image de base.
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /srv
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# pip sert seulement à installer. On le retire ensuite, avec ses propres failles.
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip uninstall -y --root-user-action=ignore pip
 COPY app ./app
 
 # Moindre privilège : l'API tourne avec un utilisateur simple, pas en root.
