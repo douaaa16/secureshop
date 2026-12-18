@@ -51,6 +51,7 @@ L'étape 3 ne démarre que si les étapes 1 et 2 et tous les contrôles de sécu
 | Dépendances (SCA) | Trivy | Failles `HIGH` et `CRITICAL` qui ont un correctif |
 | Images `api` et `web` (phase 3) | Trivy | Failles `HIGH` et `CRITICAL` qui ont un correctif |
 | Dockerfile et Kubernetes (phase 4) | Checkov | Toute règle non respectée, sauf celles justifiées dans `.checkov.yaml` |
+| Site et API en marche, DAST (phase 4) | OWASP ZAP | Risque moyen ou haut |
 
 Chaque exécution enregistre un rapport JSON par outil (onglet Actions, section *Artifacts*).
 
@@ -107,7 +108,7 @@ puis passer par une pull request. Pour revenir en arrière : remettre l'ancien n
 | Conteneur de l'API exécuté en root | `api/Dockerfile` | **Corrigée en phase 3** (utilisateur `app`, n° 10001) |
 | Conteneur du site exécuté en root | `web/Dockerfile` | **Corrigée en phase 4** (utilisateur `nginx`, n° 101) |
 | Images de base non fixées par digest | `Dockerfile`, `compose.yaml` | Phase 3 |
-| En-têtes de sécurité HTTP absents | `web/nginx.conf` | Phase 4 |
+| En-têtes de sécurité HTTP absents | `web/nginx.conf` | **Corrigée en phase 4** (trouvée par OWASP ZAP) |
 
 ## Mesures avant / après
 
