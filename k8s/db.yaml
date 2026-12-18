@@ -45,6 +45,9 @@ spec:
               command: [pg_isready, -h, 127.0.0.1, -U, shop, -d, shop]
             periodSeconds: 5
             timeoutSeconds: 3
+          livenessProbe:
+            tcpSocket: { port: 5432 }
+            initialDelaySeconds: 30
           resources:
             requests: { cpu: 50m, memory: 128Mi }
             limits: { cpu: "1", memory: 512Mi }
