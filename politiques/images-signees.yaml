@@ -41,8 +41,9 @@ spec:
           url: https://rekor.sigstore.dev
   validations:
     # Seule exception : l'image officielle de PostgreSQL, que nous ne fabriquons pas.
+    # Kyverno réécrit son nom en « docker.io/postgres:... », d'où les préfixes facultatifs.
     - expression: >-
         (images.containers + images.initContainers + images.ephemeralContainers).all(image,
-          image.matches('^((index[.])?docker[.]io/library/)?postgres[:@]') ||
+          image.matches('^((index[.])?docker[.]io/)?(library/)?postgres[:@]') ||
           verifyImageSignatures(image, [attestors.pipeline]) > 0)
       message: "Image refusee : elle n'est pas signee par le pipeline de SecureShop."
