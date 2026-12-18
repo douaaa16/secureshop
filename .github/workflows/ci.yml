@@ -3,7 +3,7 @@
 # Si un contrôle échoue, les images ne sont pas construites.
 # Phase 3 : les images construites sont scannées avant d'être démarrées.
 # Depuis main seulement, les images vérifiées sont publiées puis signées.
-# Phase 4 : Checkov vérifie les Dockerfile et les fichiers Kubernetes.
+# Phase 4 : Checkov vérifie les Dockerfile et Kubernetes, puis OWASP ZAP attaque le site.
 name: CI
 
 on:
@@ -243,12 +243,10 @@ jobs:
         run: |
           curl --fail --silent --show-error --retry 5 --retry-all-errors http://127.0.0.1:8080/ > /dev/null
           curl --fail --silent --show-error http://127.0.0.1:8080/api/products
-      # On garde les images vérifiées : ce sont exactement elles qui seront publiées.
+      # On garde les images vérifiées : les mêmes seront attaquées, puis publiées.
       - name: Garder les images vérifiées
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: docker save --output images.tar secureshop-api:latest secureshop-web:latest
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           name: images-verifiees
           path: images.tar
@@ -257,9 +255,43 @@ jobs:
         if: failure()
         run: docker compose logs
 
+  dast:
+    name: Sécurité - attaque du site (OWASP ZAP)
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DB_PASSWORD: ci-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: images-verifiees
+      - name: Démarrer SecureShop
+        run: |
+          docker load --input images.tar
+          docker compose up --no-build --detach --wait --wait-timeout 120
+      # ZAP rejoint le réseau de SecureShop et suit le plan zap/plan.yaml.
+      - name: Attaquer le site et l'API
+        run: |
+          mkdir rapport && chmod 777 rapport
+          docker run --rm --network secureshop_default \
+            --volume "$PWD/zap:/zap/plan:ro" --volume "$PWD/rapport:/zap/wrk" \
+            ghcr.io/zaproxy/zaproxy:2.17.0 zap.sh -cmd -autorun /zap/plan/plan.yaml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rapport-zap
+          path: rapport
+      - name: Journaux en cas d'échec
+        if: failure()
+        run: docker compose logs
+
   publish:
     name: Publier et signer les images
-    needs: images
+    needs: dast
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

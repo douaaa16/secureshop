@@ -1,0 +1,48 @@
+# OWASP ZAP : attaque l'application pendant qu'elle tourne, dans le pipeline.
+env:
+  contexts:
+    - name: secureshop
+      urls:
+        - http://web:8080
+      includePaths:
+        - http://web:8080.*
+        - http://api:8000.*
+  parameters:
+    failOnError: true
+    progressToStdout: true
+jobs:
+  # La description de l'API donne à ZAP toutes les adresses à attaquer.
+  - type: openapi
+    parameters:
+      apiUrl: http://api:8000/openapi.json
+      targetUrl: http://api:8000
+      context: secureshop
+  # Visite le site en suivant les liens.
+  - type: spider
+    parameters:
+      context: secureshop
+      url: http://web:8080
+      maxDuration: 2
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  # Envoie de vraies attaques, dont des injections SQL.
+  - type: activeScan
+    parameters:
+      context: secureshop
+      maxScanDurationInMins: 10
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk
+      reportFile: rapport-zap.html
+      reportTitle: SecureShop - attaque du site
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk
+      reportFile: rapport-zap.json
+  # Le pipeline devient rouge à partir du risque moyen.
+  - type: exitStatus
+    parameters:
+      errorLevel: Medium
