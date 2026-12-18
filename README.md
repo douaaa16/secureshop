@@ -87,6 +87,18 @@ kubectl apply -f politiques/images-signees.yaml
 Dans l'espace `secureshop`, une image démarre seulement si elle est signée par `ci.yml` sur `main`.
 Seule exception : l'image officielle de PostgreSQL. Essai : `kubectl apply -f demo/pirate.yaml` doit être refusé.
 
+## Déploiement automatique (Argo CD)
+
+```bash
+kubectl create namespace argocd
+kubectl apply --server-side --namespace argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/install.yaml
+kubectl apply -f argocd/secureshop.yaml
+```
+
+Argo CD applique tout seul ce qui entre dans `main` et annule les changements faits à la main.
+Pour déployer une nouvelle version : mettre son numéro de commit dans `newTag` (`kustomization.yaml`),
+puis passer par une pull request. Pour revenir en arrière : remettre l'ancien numéro.
+
 ## Faiblesses volontaires de départ
 
 | Faiblesse | Emplacement | Correction prévue |
