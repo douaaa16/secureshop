@@ -1,0 +1,22 @@
+# Démonstration : une image inconnue, que notre pipeline n'a ni scannée ni signée.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: pirate
+  namespace: secureshop
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: pirate
+      image: busybox:1.37
+      command: [sh, -c, "echo 'Je suis le pirate : image non signee, et je tourne quand meme.'; sleep 3600"]
+      resources:
+        limits: { cpu: 50m, memory: 16Mi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: [ALL] }
