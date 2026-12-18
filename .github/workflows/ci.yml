@@ -1,6 +1,7 @@
 # Phase 1 : lint, tests et build.
 # Phase 2 : secrets (Gitleaks), code (Semgrep) et dépendances (Trivy).
 # Si un contrôle échoue, les images ne sont pas construites.
+# Phase 3 : les images construites sont scannées avant d'être démarrées.
 name: CI
 
 on:
@@ -167,11 +168,37 @@ jobs:
     timeout-minutes: 15
     env:
       DB_PASSWORD: ci-only
+      TRIVY_VERSION: 0.76.2
+      TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: docker compose build
+      - name: Installer Trivy et vérifier son empreinte
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" | sha256sum --check
+          tar -xzf "trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" trivy
+      - name: Rapports complets des images
+        run: |
+          for image in api web; do
+            "$RUNNER_TEMP/trivy" image --scanners vuln --format json \
+              --output "rapport-image-${image}.json" "secureshop-${image}:latest"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rapport-images
+          path: rapport-image-*.json
+      - name: Bloquer les failles hautes et critiques corrigeables
+        run: |
+          resultat=0
+          for image in api web; do
+            "$RUNNER_TEMP/trivy" image --scanners vuln --severity HIGH,CRITICAL \
+              --ignore-unfixed --exit-code 1 "secureshop-${image}:latest" || resultat=1
+          done
+          exit "$resultat"
       - run: docker compose up --detach --wait --wait-timeout 120
       - name: Le site et l'API répondent
         run: |
