@@ -57,6 +57,6 @@ L'étape 3 ne démarre que si les deux premières réussissent.
 
 | Mesure | Valeur |
 |---|---|
-| Durée totale du pipeline | |
+| Durée totale du pipeline | 1 min 16 s (exécution CI n° 1) |
 | Contrôles de sécurité automatiques | 0 |
 | Vulnérabilités détectées par le pipeline | 0 |
