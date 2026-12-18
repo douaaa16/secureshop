@@ -34,13 +34,26 @@ Ouvre ensuite <http://localhost:8080>.
 
 Arrêter : `docker compose down`. Arrêter et effacer les données : `docker compose down --volumes`.
 
-## Pipeline (phase 1)
+## Pipeline
 
 1. **API** : lint (Ruff) et tests (pytest) avec une base PostgreSQL jetable.
 2. **Web** : lint (ESLint) et build (Vite).
 3. **Images** : construction des images, démarrage et vérification que l'application répond.
 
-L'étape 3 ne démarre que si les deux premières réussissent.
+L'étape 3 ne démarre que si les étapes 1 et 2 et tous les contrôles de sécurité réussissent.
+
+## Contrôles de sécurité (phase 2)
+
+| Contrôle | Outil | Ce qui bloque le pipeline |
+|---|---|---|
+| Secrets | Gitleaks | Tout secret trouvé, même dans l'historique Git |
+| Code (SAST) | Semgrep | Alertes de niveau `WARNING` et `ERROR` |
+| Dépendances (SCA) | Trivy | Failles `HIGH` et `CRITICAL` qui ont un correctif |
+
+Chaque exécution enregistre un rapport JSON par outil (onglet Actions, section *Artifacts*).
+
+Les dépendances directes de l'API sont dans `api/requirements.in`. Le fichier
+`api/requirements.txt`, généré par `pip-compile`, fixe aussi les dépendances indirectes.
 
 ## Faiblesses volontaires de départ
 

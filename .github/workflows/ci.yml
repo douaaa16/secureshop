@@ -1,5 +1,6 @@
-# Phase 1 : pipeline de base, sans contrôle de sécurité.
-# Sa durée et ses résultats servent de mesure « avant » pour le rapport.
+# Phase 1 : lint, tests et build.
+# Phase 2 : secrets (Gitleaks), code (Semgrep) et dépendances (Trivy).
+# Si un contrôle échoue, les images ne sont pas construites.
 name: CI
 
 on:
@@ -67,9 +68,101 @@ jobs:
       - run: npm run lint
       - run: npm run build
 
+  secrets:
+    name: Sécurité - secrets (Gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: 8.30.1
+      SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Tout l'historique : un secret supprimé reste visible dans Git.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Installer Gitleaks et vérifier son empreinte
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "${SHA256}  gitleaks_${VERSION}_linux_x64.tar.gz" | sha256sum --check
+          tar -xzf "gitleaks_${VERSION}_linux_x64.tar.gz" gitleaks
+      - name: Chercher des secrets
+        run: |
+          "$RUNNER_TEMP/gitleaks" git --redact --verbose \
+            --report-format json --report-path rapport-gitleaks.json .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rapport-gitleaks
+          path: rapport-gitleaks.json
+
+  sast:
+    name: Sécurité - code (Semgrep)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Version exacte des règles, pour un résultat identique à chaque exécution.
+      RULES_SHA: bcee624f7732fd29d7fea9a3256a4aa9d3a9bbe3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install semgrep==1.190.0
+      - name: Télécharger les règles
+        run: |
+          git init --quiet "$RUNNER_TEMP/rules"
+          git -C "$RUNNER_TEMP/rules" fetch --quiet --depth 1 https://github.com/semgrep/semgrep-rules "$RULES_SHA"
+          git -C "$RUNNER_TEMP/rules" checkout --quiet FETCH_HEAD
+      - name: Analyser le code
+        run: |
+          semgrep scan --metrics=off --error \
+            --severity WARNING --severity ERROR \
+            --config "$RUNNER_TEMP/rules/python" \
+            --config "$RUNNER_TEMP/rules/javascript" \
+            --json-output=rapport-semgrep.json .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rapport-semgrep
+          path: rapport-semgrep.json
+
+  sca:
+    name: Sécurité - dépendances (Trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: 0.76.2
+      SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Binaire fixé par empreinte : l'action Trivy a été piratée en mars 2026.
+      - name: Installer Trivy et vérifier son empreinte
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSLO "https://github.com/aquasecurity/trivy/releases/download/v${VERSION}/trivy_${VERSION}_Linux-64bit.tar.gz"
+          echo "${SHA256}  trivy_${VERSION}_Linux-64bit.tar.gz" | sha256sum --check
+          tar -xzf "trivy_${VERSION}_Linux-64bit.tar.gz" trivy
+      - name: Rapport complet
+        run: |
+          "$RUNNER_TEMP/trivy" fs --scanners vuln --format json --output rapport-trivy.json .
+      - name: Bloquer les failles hautes et critiques corrigeables
+        run: |
+          "$RUNNER_TEMP/trivy" fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rapport-trivy
+          path: rapport-trivy.json
+
   images:
     name: Images - build et test de démarrage
-    needs: [api, web]
+    needs: [api, web, secrets, sast, sca]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
