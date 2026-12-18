@@ -50,6 +50,7 @@ L'étape 3 ne démarre que si les étapes 1 et 2 et tous les contrôles de sécu
 | Code (SAST) | Semgrep | Alertes de niveau `WARNING` et `ERROR` |
 | Dépendances (SCA) | Trivy | Failles `HIGH` et `CRITICAL` qui ont un correctif |
 | Images `api` et `web` (phase 3) | Trivy | Failles `HIGH` et `CRITICAL` qui ont un correctif |
+| Dockerfile et Kubernetes (phase 4) | Checkov | Toute règle non respectée, sauf celles justifiées dans `.checkov.yaml` |
 
 Chaque exécution enregistre un rapport JSON par outil (onglet Actions, section *Artifacts*).
 
@@ -92,6 +93,7 @@ Seule exception : l'image officielle de PostgreSQL. Essai : `kubectl apply -f de
 |---|---|---|
 | Injection SQL dans la recherche | `api/app/main.py` | **Corrigée en phase 2** (bloquée par Semgrep, exécution CI n° 3) |
 | Conteneur de l'API exécuté en root | `api/Dockerfile` | **Corrigée en phase 3** (utilisateur `app`, n° 10001) |
+| Conteneur du site exécuté en root | `web/Dockerfile` | **Corrigée en phase 4** (utilisateur `nginx`, n° 101) |
 | Images de base non fixées par digest | `Dockerfile`, `compose.yaml` | Phase 3 |
 | En-têtes de sécurité HTTP absents | `web/nginx.conf` | Phase 4 |
 

@@ -12,4 +12,9 @@ FROM nginx:stable-alpine
 RUN apk upgrade --no-cache
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/dist /usr/share/nginx/html
+
+# Moindre privilège : nginx tourne avec son utilisateur simple (n° 101), pas en root.
+RUN chown nginx:nginx /var/cache/nginx /run
+USER 101
+
 EXPOSE 8080

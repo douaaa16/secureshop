@@ -1,0 +1,19 @@
+# Checkov vérifie les Dockerfile et les fichiers Kubernetes.
+# Chaque règle ignorée est justifiée ici. Tout le reste bloque le pipeline.
+compact: true
+quiet: true
+skip-download: true
+framework:
+  - dockerfile
+  - kubernetes
+skip-check:
+  # HEALTHCHECK Docker : Kubernetes utilise ses propres sondes (readiness, liveness).
+  - CKV_DOCKER_2
+  # Empreinte des images : Kyverno remplace déjà le tag par l'empreinte au démarrage.
+  - CKV_K8S_43
+  # Toujours retélécharger l'image : inutile ici et bloquant sans Internet.
+  - CKV_K8S_15
+  # Numéro d'utilisateur élevé : 70 et 101 sont fixés par les images PostgreSQL et nginx.
+  - CKV_K8S_40
+  # Secrets en fichiers plutôt qu'en variables : à étudier avec la gestion des secrets.
+  - CKV_K8S_35

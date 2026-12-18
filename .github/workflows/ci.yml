@@ -3,6 +3,7 @@
 # Si un contrôle échoue, les images ne sont pas construites.
 # Phase 3 : les images construites sont scannées avant d'être démarrées.
 # Depuis main seulement, les images vérifiées sont publiées puis signées.
+# Phase 4 : Checkov vérifie les Dockerfile et les fichiers Kubernetes.
 name: CI
 
 on:
@@ -162,9 +163,35 @@ jobs:
           name: rapport-trivy
           path: rapport-trivy.json
 
+  iac:
+    name: Sécurité - infrastructure (Checkov)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install checkov==3.4.15
+      # On vérifie le résultat final, tel que Kubernetes le recevra.
+      - name: Assembler les fichiers Kubernetes
+        run: kubectl kustomize . > kubernetes-final.yaml
+      - name: Vérifier les Dockerfile et Kubernetes
+        run: |
+          checkov --config-file .checkov.yaml \
+            --file kubernetes-final.yaml api/Dockerfile web/Dockerfile \
+            --output cli --output json --output-file-path console,rapport-checkov.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rapport-checkov
+          path: rapport-checkov.json
+
   images:
     name: Images - build et test de démarrage
-    needs: [api, web, secrets, sast, sca]
+    needs: [api, web, secrets, sast, sca, iac]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
