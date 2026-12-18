@@ -63,6 +63,19 @@ Après un merge dans `main`, les images vérifiées sont publiées sur GHCR
 Il n'y a pas de clé secrète à garder : la signature est liée à l'identité du pipeline
 (`ci.yml` sur la branche `main`). Le SBOM de chaque image est dans l'artefact `sbom-images`.
 
+## Déploiement sur Kubernetes (phase 4)
+
+Le cluster k3s tourne dans Docker grâce à k3d. Les fichiers sont dans `k8s/`.
+
+```bash
+kubectl apply -f k8s/namespace.yaml
+kubectl create secret generic secureshop-db --namespace secureshop --from-env-file=.env
+kubectl apply -k .
+```
+
+Le mot de passe vient du fichier `.env` local : il n'est jamais dans Git.
+Le site est ensuite sur <http://localhost:8081>.
+
 ## Faiblesses volontaires de départ
 
 | Faiblesse | Emplacement | Correction prévue |

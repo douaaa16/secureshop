@@ -33,7 +33,7 @@ services:
     build: ./web
     # 127.0.0.1 : l'application est vulnérable, elle reste sur ton PC.
     ports:
-      - "127.0.0.1:8080:80"
+      - "127.0.0.1:8080:8080"
     depends_on:
       api:
         condition: service_healthy
