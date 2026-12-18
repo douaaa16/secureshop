@@ -33,17 +33,16 @@ def list_products(conn: Connection) -> list[dict]:
 
 @app.get("/products/search")
 def search_products(q: str, conn: Connection) -> list[dict]:
-    # VULNÉRABILITÉ VOLONTAIRE (injection SQL) : le texte de l'utilisateur est
-    # collé dans la requête. Elle sera détectée puis corrigée en phase 2.
-    query = (
-        f"SELECT id, name, price_cents, stock FROM products WHERE published AND name ILIKE '%{q}%'"
-    )
-    return conn.execute(query).fetchall()
+    # Requête paramétrée : le texte de l'utilisateur (%s) est envoyé à part.
+    # PostgreSQL le traite comme un simple mot, jamais comme un ordre.
+    return conn.execute(
+        "SELECT id, name, price_cents, stock FROM products WHERE published AND name ILIKE %s",
+        (f"%{q}%",),
+    ).fetchall()
 
 
 @app.post("/orders", status_code=201)
 def create_order(order: OrderIn, conn: Connection) -> dict:
-    # Requête paramétrée : la bonne façon de faire.
     updated = conn.execute(
         "UPDATE products SET stock = stock - %s "
         "WHERE id = %s AND published AND stock >= %s RETURNING id",

@@ -49,3 +49,10 @@ def test_order_refused_when_stock_is_too_low(client):
 def test_order_refuses_invalid_quantity(client):
     response = client.post("/orders", json={"product_id": 1, "quantity": 0})
     assert response.status_code == 422
+
+
+def test_search_blocks_sql_injection(client):
+    # L'attaque de la phase 1 : elle affichait le produit non publié.
+    response = client.get("/products/search", params={"q": "zzz' OR 1=1 --"})
+    assert response.status_code == 200
+    assert response.json() == []
