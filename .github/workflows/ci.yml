@@ -2,6 +2,7 @@
 # Phase 2 : secrets (Gitleaks), code (Semgrep) et dépendances (Trivy).
 # Si un contrôle échoue, les images ne sont pas construites.
 # Phase 3 : les images construites sont scannées avant d'être démarrées.
+# Depuis main seulement, les images vérifiées sont publiées puis signées.
 name: CI
 
 on:
@@ -215,6 +216,68 @@ jobs:
         run: |
           curl --fail --silent --show-error --retry 5 --retry-all-errors http://127.0.0.1:8080/ > /dev/null
           curl --fail --silent --show-error http://127.0.0.1:8080/api/products
+      # On garde les images vérifiées : ce sont exactement elles qui seront publiées.
+      - name: Garder les images vérifiées
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save --output images.tar secureshop-api:latest secureshop-web:latest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: images-verifiees
+          path: images.tar
+          retention-days: 1
       - name: Journaux en cas d'échec
         if: failure()
         run: docker compose logs
+
+  publish:
+    name: Publier et signer les images
+    needs: images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Seul ce job a le droit de publier et de signer.
+    permissions:
+      packages: write
+      id-token: write
+    env:
+      REGISTRE: ghcr.io/${{ github.repository_owner }}
+      IDENTITE: https://github.com/${{ github.repository }}/.github/workflows/ci.yml@refs/heads/main
+      COSIGN_VERSION: 3.1.7
+      COSIGN_SHA256: 51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe
+    steps:
+      - name: Installer Cosign et vérifier son empreinte
+        run: |
+          curl -fsSLo cosign "https://github.com/sigstore/cosign/releases/download/v${COSIGN_VERSION}/cosign-linux-amd64"
+          echo "${COSIGN_SHA256}  cosign" | sha256sum --check
+          chmod +x cosign
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: images-verifiees
+      - name: Se connecter au registre GitHub
+        env:
+          JETON: ${{ github.token }}
+        run: echo "$JETON" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Publier les images
+        run: |
+          docker load --input images.tar
+          for image in api web; do
+            nom="${REGISTRE}/secureshop-${image}"
+            docker tag "secureshop-${image}:latest" "${nom}:${GITHUB_SHA}"
+            docker push "${nom}:${GITHUB_SHA}"
+            # L'empreinte désigne cette image précise, alors qu'un nom peut être réutilisé.
+            docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "${nom}:${GITHUB_SHA}" \
+              | grep "^${nom}@sha256:" >> empreintes.txt
+          done
+          cat empreintes.txt
+      - name: Signer les images
+        run: |
+          while read -r image; do
+            ./cosign sign --yes "$image"
+          done < empreintes.txt
+      - name: Vérifier les signatures
+        run: |
+          while read -r image; do
+            ./cosign verify --certificate-identity "$IDENTITE" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com "$image"
+          done < empreintes.txt
