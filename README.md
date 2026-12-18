@@ -56,6 +56,13 @@ Chaque exécution enregistre un rapport JSON par outil (onglet Actions, section 
 Les dépendances directes de l'API sont dans `api/requirements.in`. Le fichier
 `api/requirements.txt`, généré par `pip-compile`, fixe aussi les dépendances indirectes.
 
+## Publication et signature (phase 3)
+
+Après un merge dans `main`, les images vérifiées sont publiées sur GHCR
+(`ghcr.io/douaaa16/secureshop-api` et `secureshop-web`), puis signées avec Cosign.
+Il n'y a pas de clé secrète à garder : la signature est liée à l'identité du pipeline
+(`ci.yml` sur la branche `main`). Le SBOM de chaque image est dans l'artefact `sbom-images`.
+
 ## Faiblesses volontaires de départ
 
 | Faiblesse | Emplacement | Correction prévue |
