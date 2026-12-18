@@ -60,7 +60,7 @@ Les dépendances directes de l'API sont dans `api/requirements.in`. Le fichier
 | Faiblesse | Emplacement | Correction prévue |
 |---|---|---|
 | Injection SQL dans la recherche | `api/app/main.py` | **Corrigée en phase 2** (bloquée par Semgrep, exécution CI n° 3) |
-| Conteneur de l'API exécuté en root | `api/Dockerfile` | Phase 3 |
+| Conteneur de l'API exécuté en root | `api/Dockerfile` | **Corrigée en phase 3** (utilisateur `app`, n° 10001) |
 | Images de base non fixées par digest | `Dockerfile`, `compose.yaml` | Phase 3 |
 | En-têtes de sécurité HTTP absents | `web/nginx.conf` | Phase 4 |
 
