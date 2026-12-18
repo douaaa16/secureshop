@@ -64,12 +64,10 @@ Les dépendances directes de l'API sont dans `api/requirements.in`. Le fichier
 | Images de base non fixées par digest | `Dockerfile`, `compose.yaml` | Phase 3 |
 | En-têtes de sécurité HTTP absents | `web/nginx.conf` | Phase 4 |
 
-## Mesures « avant »
+## Mesures avant / après
 
-À remplir après le premier pipeline réussi.
-
-| Mesure | Valeur |
-|---|---|
-| Durée totale du pipeline | 1 min 16 s (exécution CI n° 1) |
-| Contrôles de sécurité automatiques | 0 |
-| Vulnérabilités détectées par le pipeline | 0 |
+| Mesure | Avant (phase 1) | Après (phase 2) |
+|---|---|---|
+| Durée totale du pipeline vert | 1 min 16 s (CI n° 1), 1 min 5 s (CI n° 2) | 1 min 23 s (CI n° 4) |
+| Contrôles de sécurité automatiques | 0 | 3 |
+| Injection SQL détectée par le pipeline | Non | Oui (CI n° 3) |
