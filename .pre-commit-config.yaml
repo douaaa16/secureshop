@@ -1,0 +1,27 @@
+# Contrôles lancés sur le PC à chaque « git commit », avant tout envoi sur GitHub.
+# Installation : pre-commit install. Versions fixées par leur SHA complet.
+repos:
+  # Secrets : mots de passe, clés et jetons oubliés dans le code.
+  # Utilise le Gitleaks installé sur le PC, sur les fichiers prêts à être enregistrés.
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: secrets (Gitleaks)
+        entry: gitleaks git --pre-commit --staged --redact --verbose --no-banner
+        language: system
+        pass_filenames: false
+        always_run: true
+  # Erreurs et mise en forme du code Python, comme dans le pipeline.
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: 580f4ecf88124e8226fb96231fe92f115d14b339 # v0.17.8
+    hooks:
+      - id: ruff-check
+      - id: ruff-format
+        args: [--check]
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # v6.0.0
+    hooks:
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: check-merge-conflict
+      - id: check-added-large-files
