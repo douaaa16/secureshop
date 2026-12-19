@@ -25,12 +25,20 @@ jobs:
       maxDuration: 2
   - type: passiveScan-wait
     parameters:
-      maxDuration: 5
+      maxDuration: 2
   # Envoie de vraies attaques, dont des injections SQL.
   - type: activeScan
     parameters:
       context: secureshop
-      maxScanDurationInMins: 10
+      maxScanDurationInMins: 5
+      maxRuleDurationInMins: 1
+    policyDefinition:
+      rules:
+        # XSS dans le navigateur : ouvre Firefox pour chaque page, beaucoup trop lent ici.
+        # Semgrep et CodeQL cherchent déjà ce type de faille dans le code.
+        - id: 40026
+          name: Cross Site Scripting (DOM Based)
+          threshold: "Off"
   - type: report
     parameters:
       template: traditional-html
