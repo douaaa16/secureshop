@@ -89,8 +89,9 @@ propose les nouvelles versions par pull request : elles passent les mêmes contr
 
 Chaque exécution enregistre un rapport JSON par outil (onglet Actions, section *Artifacts*).
 
-Les dépendances directes de l'API sont dans `api/requirements.in`. Le fichier
-`api/requirements.txt`, généré par `pip-compile`, fixe aussi les dépendances indirectes.
+Les dépendances Python choisies sont dans les fichiers `.in` (`api/` et `outils/`). Les fichiers `.txt`,
+générés par `pip-compile --generate-hashes`, fixent aussi les dépendances indirectes et leur empreinte :
+`pip` refuse tout paquet modifié. Deuxième analyse du code (SAST) : CodeQL, dans `codeql.yml`.
 
 ## Publication et signature (phase 3)
 
