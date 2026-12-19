@@ -1,10 +1,11 @@
-"""Démarre DefectDojo et y range les rapports de sécurité du pipeline.
+"""Démarre DefectDojo et Grafana, et y range les rapports de sécurité du pipeline.
 
-uv run --no-project suivi/suivi.py demarrer   allume DefectDojo
+uv run --no-project suivi/suivi.py demarrer   allume tout
 uv run --no-project suivi/suivi.py importer   récupère les rapports sur GitHub
 uv run --no-project suivi/suivi.py arreter    éteint, sans rien effacer
 """
 
+import base64
 import http.client
 import json
 import secrets
@@ -20,9 +21,20 @@ from pathlib import Path
 DEPOT = "douaaa16/secureshop"
 PORT = 8082
 URL = f"http://localhost:{PORT}"
+PORT_GRAFANA = 8083
 COMPOSE = Path(__file__).with_name("compose.yaml")
+MESURES = COMPOSE.with_name("mesures.sql")
 # Les mots de passe restent dans le dossier personnel, jamais dans Git.
 REGLAGES = Path.home() / ".secureshop" / "defectdojo.env"
+
+NOMS = (
+    "DD_DATABASE_PASSWORD",
+    "DD_SECRET_KEY",
+    "DD_CREDENTIAL_AES_256_KEY",
+    "DD_ADMIN_PASSWORD",
+    "GRAFANA_DB_PASSWORD",
+    "GRAFANA_ADMIN_PASSWORD",
+)
 
 # fichier du pipeline -> (type attendu par DefectDojo, nom affiché)
 RAPPORTS = {
@@ -37,28 +49,57 @@ RAPPORTS = {
 
 
 def lire_reglages():
-    if not REGLAGES.exists():
-        REGLAGES.parent.mkdir(exist_ok=True)
-        noms = (
-            "DD_DATABASE_PASSWORD",
-            "DD_SECRET_KEY",
-            "DD_CREDENTIAL_AES_256_KEY",
-            "DD_ADMIN_PASSWORD",
-        )
-        REGLAGES.write_text("".join(f"{nom}={secrets.token_hex(16)}\n" for nom in noms))
-        REGLAGES.chmod(0o600)
-    lignes = REGLAGES.read_text().splitlines()
-    return dict(ligne.split("=", 1) for ligne in lignes if "=" in ligne)
+    """Lit les mots de passe. Ceux qui manquent sont tirés au hasard et ajoutés."""
+    REGLAGES.parent.mkdir(exist_ok=True)
+    texte = REGLAGES.read_text() if REGLAGES.exists() else ""
+    valeurs = dict(ligne.split("=", 1) for ligne in texte.split() if "=" in ligne)
+    for nom in NOMS:
+        valeurs.setdefault(nom, secrets.token_hex(16))
+    REGLAGES.write_text("".join(f"{nom}={v}\n" for nom, v in valeurs.items()))
+    REGLAGES.chmod(0o600)
+    return valeurs
 
 
-def compose(action, *options):
+def compose(action, *options, entree=None):
+    lire_reglages()
     fichiers = ["--env-file", str(REGLAGES), "-f", str(COMPOSE)]
-    subprocess.run(["docker", "compose", *fichiers, action, *options], check=True)
+    subprocess.run(
+        ["docker", "compose", *fichiers, action, *options],
+        input=entree.encode() if entree else None,
+        check=True,
+    )
 
 
-def repondre(methode, chemin, corps=None, entetes=None, delai=600):
+def executer_sql(sql):
+    """Le SQL passe par l'entrée standard, donc les mots de passe aussi."""
+    options = ("-T", "postgres", "psql", "-U", "defectdojo", "-d", "defectdojo", "-qtX")
+    compose("exec", *options, entree=sql)
+
+
+def preparer_mesures():
+    mot_de_passe = lire_reglages()["GRAFANA_DB_PASSWORD"]
+    sql = MESURES.read_text(encoding="utf-8")
+    executer_sql(f"\\set mot_de_passe '{mot_de_passe}'\n{sql}")
+
+
+def noter_executions(executions):
+    """Dates et résultats du pipeline, pour calculer les durées."""
+    # Encodé : un nom de branche ne peut pas être pris pour du SQL.
+    donnees = base64.b64encode(json.dumps(executions).encode()).decode()
+    executer_sql(
+        "INSERT INTO mesures.executions "
+        "SELECT id, numero, debut, fin, resultat, branche FROM json_to_recordset("
+        f"convert_from(decode('{donnees}', 'base64'), 'UTF8')::json) "
+        "AS e(id bigint, numero int, debut timestamptz, fin timestamptz,"
+        " resultat text, branche text) "
+        "ON CONFLICT (id) DO UPDATE SET debut = excluded.debut, fin = excluded.fin,"
+        " resultat = excluded.resultat;\n"
+    )
+
+
+def repondre(methode, chemin, corps=None, entetes=None, delai=600, port=PORT):
     """Parle seulement à ce PC : aucune autre adresse n'est possible."""
-    connexion = http.client.HTTPConnection("localhost", PORT, timeout=delai)
+    connexion = http.client.HTTPConnection("localhost", port, timeout=delai)
     try:
         connexion.request(methode, chemin, body=corps, headers=entetes or {})
         reponse = connexion.getresponse()
@@ -81,21 +122,27 @@ def appeler(methode, chemin, jeton=None, corps=None, type_corps="application/jso
     return json.loads(contenu)
 
 
-def demarrer():
-    lire_reglages()
-    print("Démarrage de DefectDojo. La première fois, compter plusieurs minutes.")
-    compose("up", "--detach")
+def attendre(nom, port, chemin):
     for _ in range(120):
         try:
-            if repondre("GET", "/login", delai=5)[0] == 200:
-                break
+            if repondre("GET", chemin, delai=5, port=port)[0] == 200:
+                print(f"{nom} est prêt : http://localhost:{port}")
+                return
         except (OSError, http.client.HTTPException):
             pass
         time.sleep(5)  # nosemgrep: arbitrary-sleep
-    else:
-        sys.exit("DefectDojo ne répond pas après 10 minutes.")
-    print(f"DefectDojo est prêt : {URL}")
-    print(f"Utilisateur : admin. Mot de passe : ligne DD_ADMIN_PASSWORD de {REGLAGES}")
+    sys.exit(f"{nom} ne répond pas après 10 minutes.")
+
+
+def demarrer():
+    print("Démarrage. La première fois, compter plusieurs minutes.")
+    compose("up", "--detach")
+    attendre("DefectDojo", PORT, "/login")
+    preparer_mesures()
+    attendre("Grafana", PORT_GRAFANA, "/api/health")
+    print("Utilisateur : admin, pour les deux. Mots de passe dans le fichier :")
+    print(REGLAGES)
+    print("DefectDojo : DD_ADMIN_PASSWORD. Grafana : GRAFANA_ADMIN_PASSWORD.")
 
 
 def gh(*arguments):
@@ -118,6 +165,8 @@ def lister_executions():
     )
     filtre = (
         ".workflow_runs[] | {id, date: .created_at, sha: .head_sha, branche: .head_branch,"
+        " numero: .run_number, debut: .run_started_at, fin: .updated_at,"
+        " resultat: .conclusion,"
         " auteur: .actor.login, source: .head_repository.full_name}"
     )
     lignes = gh("api", "--paginate", chemin, "--jq", filtre).splitlines()
@@ -202,7 +251,10 @@ def importer():
         type_corps="application/x-www-form-urlencoded",
     )["token"]
     connues = deja_importees(jeton)
-    a_faire = [e for e in lister_executions() if str(e["id"]) not in connues]
+    executions = lister_executions()
+    preparer_mesures()
+    noter_executions(executions)
+    a_faire = [e for e in executions if str(e["id"]) not in connues]
     print(f"{len(a_faire)} exécution(s) du pipeline à examiner.")
     for execution in a_faire:
         artefacts = gh(
@@ -225,7 +277,8 @@ def importer():
                 for fichier in Path(dossier).rglob(nom):
                     if fichier.stat().st_size:
                         envoyer(jeton, execution, fichier)
-    print(f"Terminé. Résultat : {URL}/finding")
+    print(f"Terminé. Failles : {URL}/finding")
+    print(f"Graphiques : http://localhost:{PORT_GRAFANA}")
 
 
 def arreter():
