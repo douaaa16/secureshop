@@ -1,5 +1,8 @@
 # SecureShop
 
+[![CI](https://github.com/douaaa16/secureshop/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/douaaa16/secureshop/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/douaaa16/secureshop/badge)](https://scorecard.dev/viewer/?uri=github.com/douaaa16/secureshop)
+
 Application de démonstration du PFA « Mise en place d'une chaîne CI/CD sécurisée (DevSecOps) ».
 
 > **Attention :** cette application contient des vulnérabilités volontaires.

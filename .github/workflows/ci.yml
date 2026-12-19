@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 10
     services:
       db:
-        image: postgres:17-alpine
+        image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
         env:
           POSTGRES_USER: shop
           POSTGRES_DB: shop
@@ -279,7 +279,7 @@ jobs:
           mkdir rapport && chmod 777 rapport
           docker run --rm --network secureshop_default \
             --volume "$PWD/zap:/zap/plan:ro" --volume "$PWD/rapport:/zap/wrk" \
-            ghcr.io/zaproxy/zaproxy:2.17.0 zap.sh -cmd -autorun /zap/plan/plan.yaml
+            ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af zap.sh -cmd -autorun /zap/plan/plan.yaml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
