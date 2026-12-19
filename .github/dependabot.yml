@@ -8,7 +8,7 @@ updates:
       actions: { patterns: ["*"] }
 
   - package-ecosystem: pip
-    directory: /api
+    directories: [/api, /outils]
     schedule: { interval: weekly }
     groups:
       python: { patterns: ["*"] }

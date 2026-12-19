@@ -9,7 +9,7 @@ RUN apt-get update \
 WORKDIR /srv
 COPY requirements.txt .
 # pip sert seulement à installer. On le retire ensuite, avec ses propres failles.
-RUN pip install --no-cache-dir -r requirements.txt \
+RUN pip install --no-cache-dir --require-hashes -r requirements.txt \
     && pip uninstall -y --root-user-action=ignore pip
 COPY app ./app
 
