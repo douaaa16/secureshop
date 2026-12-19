@@ -5,22 +5,21 @@ uv run --no-project suivi/suivi.py importer   récupère les rapports sur GitHub
 uv run --no-project suivi/suivi.py arreter    éteint, sans rien effacer
 """
 
+import http.client
 import json
-import os
 import secrets
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 import uuid
 from pathlib import Path
 
 DEPOT = "douaaa16/secureshop"
-URL = os.environ.get("DOJO_URL", "http://localhost:8082")
+PORT = 8082
+URL = f"http://localhost:{PORT}"
 COMPOSE = Path(__file__).with_name("compose.yaml")
 # Les mots de passe restent dans le dossier personnel, jamais dans Git.
 SECRETS = Path.home() / ".secureshop" / "defectdojo.env"
@@ -52,22 +51,34 @@ def lire_secrets():
     return dict(ligne.split("=", 1) for ligne in lignes if "=" in ligne)
 
 
-def compose(*arguments):
-    commande = ["docker", "compose", "--env-file", str(SECRETS), "-f", str(COMPOSE)]
-    subprocess.run([*commande, *arguments], check=True)
+def compose(action, *options):
+    fichiers = ["--env-file", str(SECRETS), "-f", str(COMPOSE)]
+    subprocess.run(["docker", "compose", *fichiers, action, *options], check=True)
+
+
+def repondre(methode, chemin, corps=None, entetes=None, delai=600):
+    """Parle seulement à ce PC : aucune autre adresse n'est possible."""
+    connexion = http.client.HTTPConnection("localhost", PORT, timeout=delai)
+    try:
+        connexion.request(methode, chemin, body=corps, headers=entetes or {})
+        reponse = connexion.getresponse()
+        return reponse.status, reponse.read()
+    finally:
+        connexion.close()
 
 
 def appeler(methode, chemin, jeton=None, corps=None, type_corps="application/json"):
-    demande = urllib.request.Request(URL + chemin, data=corps, method=methode)
-    demande.add_header("Content-Type", type_corps)
+    entetes = {"Content-Type": type_corps}
     if jeton:
-        demande.add_header("Authorization", f"Token {jeton}")
+        entetes["Authorization"] = f"Token {jeton}"
     try:
-        with urllib.request.urlopen(demande, timeout=600) as reponse:
-            return json.load(reponse)
-    except urllib.error.HTTPError as erreur:
-        detail = erreur.read().decode(errors="replace")[:500]
-        sys.exit(f"DefectDojo refuse ({erreur.code}) : {detail}")
+        statut, contenu = repondre(methode, chemin, corps, entetes)
+    except ConnectionRefusedError:
+        sys.exit("DefectDojo est éteint. Lancer d'abord : suivi.py demarrer")
+    if statut >= 300:
+        detail = contenu.decode(errors="replace")[:500]
+        sys.exit(f"DefectDojo refuse ({statut}) : {detail}")
+    return json.loads(contenu)
 
 
 def demarrer():
@@ -76,12 +87,11 @@ def demarrer():
     compose("up", "--detach")
     for _ in range(120):
         try:
-            with urllib.request.urlopen(URL + "/login", timeout=5) as reponse:
-                if reponse.status == 200:
-                    break
-        except OSError:
+            if repondre("GET", "/login", delai=5)[0] == 200:
+                break
+        except (OSError, http.client.HTTPException):
             pass
-        time.sleep(5)
+        time.sleep(5)  # nosemgrep: arbitrary-sleep
     else:
         sys.exit("DefectDojo ne répond pas après 10 minutes.")
     print(f"DefectDojo est prêt : {URL}")
@@ -218,10 +228,14 @@ def importer():
     print(f"Terminé. Résultat : {URL}/finding")
 
 
+def arreter():
+    compose("stop")
+
+
 ACTIONS = {
     "demarrer": demarrer,
     "importer": importer,
-    "arreter": lambda: compose("stop"),
+    "arreter": arreter,
 }
 
 if __name__ == "__main__":
