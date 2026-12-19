@@ -22,7 +22,7 @@ PORT = 8082
 URL = f"http://localhost:{PORT}"
 COMPOSE = Path(__file__).with_name("compose.yaml")
 # Les mots de passe restent dans le dossier personnel, jamais dans Git.
-SECRETS = Path.home() / ".secureshop" / "defectdojo.env"
+REGLAGES = Path.home() / ".secureshop" / "defectdojo.env"
 
 # fichier du pipeline -> (type attendu par DefectDojo, nom affiché)
 RAPPORTS = {
@@ -36,23 +36,23 @@ RAPPORTS = {
 }
 
 
-def lire_secrets():
-    if not SECRETS.exists():
-        SECRETS.parent.mkdir(exist_ok=True)
+def lire_reglages():
+    if not REGLAGES.exists():
+        REGLAGES.parent.mkdir(exist_ok=True)
         noms = (
             "DD_DATABASE_PASSWORD",
             "DD_SECRET_KEY",
             "DD_CREDENTIAL_AES_256_KEY",
             "DD_ADMIN_PASSWORD",
         )
-        SECRETS.write_text("".join(f"{nom}={secrets.token_hex(16)}\n" for nom in noms))
-        SECRETS.chmod(0o600)
-    lignes = SECRETS.read_text().splitlines()
+        REGLAGES.write_text("".join(f"{nom}={secrets.token_hex(16)}\n" for nom in noms))
+        REGLAGES.chmod(0o600)
+    lignes = REGLAGES.read_text().splitlines()
     return dict(ligne.split("=", 1) for ligne in lignes if "=" in ligne)
 
 
 def compose(action, *options):
-    fichiers = ["--env-file", str(SECRETS), "-f", str(COMPOSE)]
+    fichiers = ["--env-file", str(REGLAGES), "-f", str(COMPOSE)]
     subprocess.run(["docker", "compose", *fichiers, action, *options], check=True)
 
 
@@ -82,7 +82,7 @@ def appeler(methode, chemin, jeton=None, corps=None, type_corps="application/jso
 
 
 def demarrer():
-    lire_secrets()
+    lire_reglages()
     print("Démarrage de DefectDojo. La première fois, compter plusieurs minutes.")
     compose("up", "--detach")
     for _ in range(120):
@@ -95,7 +95,7 @@ def demarrer():
     else:
         sys.exit("DefectDojo ne répond pas après 10 minutes.")
     print(f"DefectDojo est prêt : {URL}")
-    print(f"Utilisateur : admin. Mot de passe : ligne DD_ADMIN_PASSWORD de {SECRETS}")
+    print(f"Utilisateur : admin. Mot de passe : ligne DD_ADMIN_PASSWORD de {REGLAGES}")
 
 
 def gh(*arguments):
@@ -194,7 +194,7 @@ def envoyer(jeton, execution, fichier):
 def importer():
     if not shutil.which("gh"):
         sys.exit("GitHub CLI est introuvable : l'installer, puis rouvrir le terminal.")
-    acces = {"username": "admin", "password": lire_secrets()["DD_ADMIN_PASSWORD"]}
+    acces = {"username": "admin", "password": lire_reglages()["DD_ADMIN_PASSWORD"]}
     jeton = appeler(
         "POST",
         "/api/v2/api-token-auth/",
