@@ -81,7 +81,7 @@ propose les nouvelles versions par pull request : elles passent les mêmes contr
 |---|---|---|
 | Avant le commit, sur le PC | pre-commit | Secrets, erreurs Python, YAML invalide |
 | Secrets | Gitleaks | Tout secret trouvé, même dans l'historique Git |
-| Code (SAST) | Semgrep | Alertes de niveau `WARNING` et `ERROR` |
+| Code (SAST) | Semgrep, avec une règle du projet contre les injections SQL | Alertes de niveau `WARNING` et `ERROR` |
 | Dépendances (SCA) | Trivy | Failles `HIGH` et `CRITICAL` qui ont un correctif |
 | Images `api` et `web` (phase 3) | Trivy | Failles `HIGH` et `CRITICAL` qui ont un correctif |
 | Dockerfile et Kubernetes (phase 4) | Checkov | Toute règle non respectée, sauf celles justifiées dans `.checkov.yaml` |
