@@ -1,0 +1,23 @@
+# Argo CD protège aussi les règles de sécurité : une règle supprimée est remise.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: politiques
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/douaaa16/secureshop.git
+    targetRevision: main
+    path: politiques
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: secureshop
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: true
+    syncOptions:
+      - ServerSideApply=true

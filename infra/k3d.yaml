@@ -1,0 +1,15 @@
+# Le cluster Kubernetes : k3d cluster create --config infra/k3d.yaml
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: secureshop
+servers: 1
+image: docker.io/rancher/k3s:v1.35.5-k3s1
+# 127.0.0.1 : accessible seulement depuis ce PC.
+kubeAPI:
+  hostIP: 127.0.0.1
+  hostPort: "6550"
+ports:
+  - port: 127.0.0.1:8081:80
+    nodeFilters:
+      - loadbalancer

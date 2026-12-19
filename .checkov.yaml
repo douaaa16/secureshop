@@ -6,6 +6,7 @@ skip-download: true
 framework:
   - dockerfile
   - kubernetes
+  - terraform
 skip-check:
   # HEALTHCHECK Docker : Kubernetes utilise ses propres sondes (readiness, liveness).
   - CKV_DOCKER_2
