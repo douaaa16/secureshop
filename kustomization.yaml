@@ -1,0 +1,23 @@
+# Point d'entrée de Kubernetes : kubectl apply -k .
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: secureshop
+resources:
+  - k8s/namespace.yaml
+  - k8s/db.yaml
+  - k8s/api.yaml
+  - k8s/web.yaml
+  - k8s/reseau.yaml
+  - k8s/vault.yaml
+configMapGenerator:
+  - name: db-init
+    files: [db/init.sql]
+  - name: web-nginx
+    files: [default.conf=web/nginx.conf]
+# Images publiées et signées par le pipeline. Le tag est le numéro du commit.
+# Dans la branche staging, le pipeline remplace ce numéro à chaque merge.
+images:
+  - name: ghcr.io/douaaa16/secureshop-api
+    newTag: 19d1e25d76a412f8a88772ef1ed5d90977419b44
+  - name: ghcr.io/douaaa16/secureshop-web
+    newTag: 19d1e25d76a412f8a88772ef1ed5d90977419b44
