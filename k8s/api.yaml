@@ -30,10 +30,14 @@ spec:
         - name: api
           image: ghcr.io/douaaa16/secureshop-api
           env:
+            # Compte temporaire créé par Vault (voir vault.yaml).
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef: { name: api-db, key: username }
             - name: DB_PASSWORD
               valueFrom:
-                secretKeyRef: { name: secureshop-db, key: DB_PASSWORD }
-            - { name: DATABASE_URL, value: "postgresql://shop:$(DB_PASSWORD)@db:5432/shop" }
+                secretKeyRef: { name: api-db, key: password }
+            - { name: DATABASE_URL, value: "postgresql://$(DB_USER):$(DB_PASSWORD)@db:5432/shop" }
             - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
           ports:
             - containerPort: 8000

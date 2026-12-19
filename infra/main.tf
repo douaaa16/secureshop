@@ -55,7 +55,63 @@ resource "helm_release" "argocd" {
   timeout          = 900
 }
 
-# 5. Ce qu'Argo CD doit suivre : chaque fichier du dossier argocd/.
+# 5. Vault : le coffre qui crée les mots de passe temporaires.
+resource "helm_release" "vault" {
+  name             = "vault"
+  namespace        = "vault"
+  create_namespace = true
+  repository       = "https://helm.releases.hashicorp.com"
+  chart            = "vault"
+  version          = "0.35.0" # Vault 2.2.2
+  # Vault démarre fermé : il n'est prêt qu'après infra/coffre/installer.py.
+  wait = false
+
+  values = [yamlencode({
+    injector = { enabled = false }
+    server = {
+      dataStorage = { size = "1Gi" }
+      resources = {
+        requests = { cpu = "50m", memory = "128Mi" }
+        limits   = { memory = "512Mi" }
+      }
+      standalone = {
+        enabled = true
+        config  = <<-EOT
+          ui = false
+          listener "tcp" {
+            tls_disable     = 1
+            address         = "[::]:8200"
+            cluster_address = "[::]:8201"
+          }
+          storage "file" {
+            path = "/vault/data"
+          }
+        EOT
+      }
+      # Seul l'opérateur ci-dessous peut parler à Vault par le réseau.
+      networkPolicy = {
+        enabled = true
+        ingress = [{
+          from  = [{ namespaceSelector = { matchLabels = { "kubernetes.io/metadata.name" = "vault-operator" } } }]
+          ports = [{ port = 8200, protocol = "TCP" }]
+        }]
+      }
+    }
+  })]
+}
+
+# 6. L'opérateur de Vault : apporte ces mots de passe à SecureShop et les renouvelle.
+resource "helm_release" "vault_operator" {
+  name             = "vault-operator"
+  namespace        = "vault-operator"
+  create_namespace = true
+  repository       = "https://helm.releases.hashicorp.com"
+  chart            = "vault-secrets-operator"
+  version          = "1.6.2"
+  timeout          = 900
+}
+
+# 7. Ce qu'Argo CD doit suivre : chaque fichier du dossier argocd/.
 locals {
   applications = {
     for fichier in fileset("${path.module}/../argocd", "*.yaml") :
@@ -80,5 +136,5 @@ resource "helm_release" "applications" {
   })]
 
   # La règle de signature a besoin de Kyverno, et la base de son mot de passe.
-  depends_on = [helm_release.kyverno, kubernetes_secret_v1.db]
+  depends_on = [helm_release.kyverno, helm_release.vault_operator, kubernetes_secret_v1.db]
 }

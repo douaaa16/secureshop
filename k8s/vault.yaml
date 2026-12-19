@@ -1,0 +1,46 @@
+# Vault donne à l'API un compte PostgreSQL temporaire, renouvelé automatiquement.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vault-auth
+automountServiceAccountToken: false
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultConnection
+metadata:
+  name: vault
+spec:
+  address: http://vault.vault.svc:8200
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultAuth
+metadata:
+  name: api
+spec:
+  vaultConnectionRef: vault
+  method: kubernetes
+  mount: kubernetes
+  kubernetes:
+    role: api
+    serviceAccount: vault-auth
+    audiences: [vault]
+---
+apiVersion: secrets.hashicorp.com/v1beta1
+kind: VaultDynamicSecret
+metadata:
+  name: api-db
+spec:
+  vaultAuthRef: api
+  mount: database
+  path: creds/api
+  # Supprime le compte dans PostgreSQL dès qu'il ne sert plus.
+  revoke: true
+  destination:
+    name: api-db
+    create: true
+    transformation:
+      excludeRaw: true
+  # L'API redémarre sans coupure avec son nouveau compte.
+  rolloutRestartTargets:
+    - kind: Deployment
+      name: api
