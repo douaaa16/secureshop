@@ -1,5 +1,6 @@
 # DefectDojo : un seul endroit pour toutes les failles trouvées par le pipeline.
-# Version réduite du compose officiel 3.6.100, pour un PC de 16 Go.
+# Grafana : les graphiques tirés de ces données.
+# DefectDojo est une version réduite du compose officiel 3.6.100, pour un PC de 16 Go.
 # Se lance avec suivi/suivi.py, qui fabrique les mots de passe hors de Git.
 name: suivi
 
@@ -92,7 +93,33 @@ services:
     volumes:
       - file:/data
 
+  # Les graphiques. Lit seulement les chiffres, avec un compte en lecture seule.
+  grafana:
+    image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    depends_on: [postgres]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?lancer avec suivi.py}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?lancer avec suivi.py}
+      GF_SERVER_ROOT_URL: http://localhost:8083
+      GF_USERS_DEFAULT_LANGUAGE: fr-FR
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/secureshop.json
+      # Rien n'est envoyé ni téléchargé : on garde la version fixée ci-dessus.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false"
+    volumes:
+      - ./grafana/sources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/tableaux:/etc/grafana/provisioning/dashboards:ro
+      - graphiques:/var/lib/grafana
+    ports:
+      - "127.0.0.1:8083:3000"
+
 volumes:
+  graphiques:
   base:
   media:
   file:

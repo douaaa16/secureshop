@@ -140,7 +140,7 @@ chiffrement TLS entre les conteneurs du cluster.
 
 Essai de la règle de signature : `kubectl apply -f demo/pirate.yaml` doit être refusé.
 
-## Suivre les failles dans DefectDojo
+## Suivre les failles : DefectDojo et Grafana
 
 DefectDojo réunit les rapports de tous les outils et suit chaque faille : nouvelle, ouverte, corrigée.
 Il tourne seulement sur le PC. Il faut Docker Desktop, `uv` et GitHub CLI (`gh auth login` une fois).
@@ -153,6 +153,14 @@ uv run --no-project suivi/suivi.py arreter
 
 `importer` récupère les rapports des exécutions pas encore importées. Une faille absente du rapport
 suivant est marquée corrigée. Les exécutions de Dependabot et des dépôts copiés sont ignorées.
+Grafana montre les mesures : failles trouvées et corrigées, temps de correction, durée du pipeline.
+Il lit la base avec un compte en lecture seule, limité aux chiffres de `suivi/mesures.sql`.
+
+| Adresse | Outil |
+|---|---|
+| <http://localhost:8082> | DefectDojo |
+| <http://localhost:8083> | Grafana |
+
 Les mots de passe, tirés au hasard, sont dans `.secureshop/defectdojo.env` du dossier personnel.
 Sur un PC de 16 Go, arrêter d'abord le cluster : `k3d cluster stop secureshop`.
 
