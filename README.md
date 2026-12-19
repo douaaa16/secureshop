@@ -56,6 +56,17 @@ pre-commit install
 Ensuite, chaque `git commit` est vérifié sur le PC. Un secret détecté bloque le commit.
 Ces contrôles peuvent être contournés : c'est pourquoi le pipeline les refait sur GitHub.
 
+## Commits signés
+
+La branche `main` n'accepte que des commits signés : la mention **Verified** sur GitHub prouve leur auteur.
+Chaque développeur signe avec sa propre clé SSH, dont la partie privée ne quitte jamais son PC :
+
+```bash
+git config gpg.format ssh
+git config user.signingkey CHEMIN_DE_LA_CLE.pub
+git config commit.gpgsign true
+```
+
 ## Mises à jour automatiques
 
 Les images de base et les actions sont fixées par empreinte. Chaque semaine, Dependabot
