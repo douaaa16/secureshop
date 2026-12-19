@@ -1,0 +1,19 @@
+# Nos règles Semgrep, ajoutées à celles de la communauté.
+# Celles-ci ne voient pas une requête SQL coupée en plusieurs textes f"..." (testé le 19/12/2026).
+rules:
+  - id: sql-construit-avec-du-texte
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Requête SQL fabriquée avec du texte variable : risque d'injection SQL.
+      Écrire %s dans la requête et passer la valeur à part.
+    metadata:
+      cwe: "CWE-89: SQL Injection"
+    patterns:
+      - pattern-either:
+          - pattern: $C.execute($Q, ...)
+          - pattern: $C.executemany($Q, ...)
+      - pattern-not: $C.execute("...", ...)
+      - pattern-not: $C.executemany("...", ...)
+    paths:
+      exclude: [tests]

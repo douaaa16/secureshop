@@ -126,6 +126,7 @@ jobs:
             --severity WARNING --severity ERROR \
             --config "$RUNNER_TEMP/rules/python" \
             --config "$RUNNER_TEMP/rules/javascript" \
+            --config outils/regles-semgrep.yaml \
             --json-output=rapport-semgrep.json .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
