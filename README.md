@@ -100,40 +100,32 @@ Après un merge dans `main`, les images vérifiées sont publiées sur GHCR
 Il n'y a pas de clé secrète à garder : la signature est liée à l'identité du pipeline
 (`ci.yml` sur la branche `main`). Le SBOM de chaque image est dans l'artefact `sbom-images`.
 
-## Déploiement sur Kubernetes (phase 4)
+## Déployer tout l'environnement
 
-Le cluster k3s tourne dans Docker grâce à k3d. Les fichiers sont dans `k8s/`.
-
-```bash
-kubectl apply -f k8s/namespace.yaml
-kubectl create secret generic secureshop-db --namespace secureshop --from-env-file=.env
-kubectl apply -k .
-```
-
-Le mot de passe vient du fichier `.env` local : il n'est jamais dans Git.
-Le site est ensuite sur <http://localhost:8081>.
-
-## Refus des images non signées (Kyverno)
+Il faut Docker Desktop, `k3d`, `kubectl` et Terraform 1.11 ou plus. Le code est dans `infra/`.
 
 ```bash
-kubectl create -f https://github.com/kyverno/kyverno/releases/download/v1.19.2/install.yaml
-kubectl apply -f politiques/images-signees.yaml
+k3d cluster create --config infra/k3d.yaml
+terraform -chdir=infra init
+terraform -chdir=infra apply
 ```
 
-Dans l'espace `secureshop`, une image démarre seulement si elle est signée par `ci.yml` sur `main`.
-Seule exception : l'image officielle de PostgreSQL. Essai : `kubectl apply -f demo/pirate.yaml` doit être refusé.
+Terraform installe Kyverno et Argo CD, et crée le mot de passe de la base : tiré au hasard,
+il n'est écrit ni dans Git, ni dans l'état de Terraform. Argo CD déploie ensuite SecureShop et
+les règles de sécurité depuis `main`. Le site est sur <http://localhost:8081>.
 
-## Déploiement automatique (Argo CD)
-
-```bash
-kubectl create namespace argocd
-kubectl apply --server-side --namespace argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/install.yaml
-kubectl apply -f argocd/secureshop.yaml
-```
+| Dossier | Rôle |
+|---|---|
+| `infra/` | Le cluster et ses outils (k3d, Terraform) |
+| `argocd/` | Ce qu'Argo CD doit suivre |
+| `k8s/` et `kustomization.yaml` | SecureShop dans Kubernetes |
+| `politiques/` | Règles Kyverno : images signées obligatoires |
 
 Argo CD applique tout seul ce qui entre dans `main` et annule les changements faits à la main.
 Pour déployer une nouvelle version : mettre son numéro de commit dans `newTag` (`kustomization.yaml`),
 puis passer par une pull request. Pour revenir en arrière : remettre l'ancien numéro.
+
+Essai de la règle de signature : `kubectl apply -f demo/pirate.yaml` doit être refusé.
 
 ## Faiblesses volontaires de départ
 
