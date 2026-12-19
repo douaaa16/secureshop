@@ -42,10 +42,25 @@ Arrêter : `docker compose down`. Arrêter et effacer les données : `docker com
 
 L'étape 3 ne démarre que si les étapes 1 et 2 et tous les contrôles de sécurité réussissent.
 
+## Pour les développeurs : contrôles avant chaque commit
+
+À faire une seule fois après avoir cloné le dépôt (Windows) :
+
+```bash
+winget install --exact --id Gitleaks.Gitleaks
+winget install --exact --id astral-sh.uv
+uv tool install pre-commit
+pre-commit install
+```
+
+Ensuite, chaque `git commit` est vérifié sur le PC. Un secret détecté bloque le commit.
+Ces contrôles peuvent être contournés : c'est pourquoi le pipeline les refait sur GitHub.
+
 ## Contrôles de sécurité
 
 | Contrôle | Outil | Ce qui bloque le pipeline |
 |---|---|---|
+| Avant le commit, sur le PC | pre-commit | Secrets, erreurs Python, YAML invalide |
 | Secrets | Gitleaks | Tout secret trouvé, même dans l'historique Git |
 | Code (SAST) | Semgrep | Alertes de niveau `WARNING` et `ERROR` |
 | Dépendances (SCA) | Trivy | Failles `HIGH` et `CRITICAL` qui ont un correctif |
