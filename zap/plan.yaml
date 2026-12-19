@@ -50,6 +50,12 @@ jobs:
       template: traditional-json
       reportDir: /zap/wrk
       reportFile: rapport-zap.json
+  # Format lu par DefectDojo.
+  - type: report
+    parameters:
+      template: traditional-xml
+      reportDir: /zap/wrk
+      reportFile: rapport-zap.xml
   # Le pipeline devient rouge à partir du risque moyen.
   - type: exitStatus
     parameters:

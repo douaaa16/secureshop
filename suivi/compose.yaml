@@ -1,0 +1,98 @@
+# DefectDojo : un seul endroit pour toutes les failles trouvées par le pipeline.
+# Version réduite du compose officiel 3.6.100, pour un PC de 16 Go.
+# Se lance avec suivi/suivi.py, qui fabrique les mots de passe hors de Git.
+name: suivi
+
+x-dojo: &dojo
+  image: defectdojo/defectdojo-django:3.6.100@sha256:e3e3efa4eae23a0d6208a4df87ef8666265360c3e3f6bd7fb7a50e8c293ea266
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  environment: &dojo-env
+    DD_DATABASE_URL: postgresql://defectdojo:${DD_DATABASE_PASSWORD:?lancer avec suivi.py}@postgres:5432/defectdojo
+    DD_CELERY_BROKER_URL: redis://valkey:6379/0
+    DD_CACHE_URL: redis://valkey:6379/1
+    DD_SECRET_KEY: ${DD_SECRET_KEY:?lancer avec suivi.py}
+    DD_CREDENTIAL_AES_256_KEY: ${DD_CREDENTIAL_AES_256_KEY:?lancer avec suivi.py}
+    DD_DATABASE_READINESS_TIMEOUT: "60"
+    DD_ALLOWED_HOSTS: localhost,127.0.0.1,uwsgi
+    DD_SITE_URL: http://localhost:8082
+    DD_UWSGI_NUM_OF_PROCESSES: "2"
+    DD_UWSGI_NUM_OF_THREADS: "2"
+  volumes:
+    - media:/app/media
+
+services:
+  # La page web, visible seulement depuis ce PC.
+  nginx:
+    image: defectdojo/defectdojo-nginx:3.6.100@sha256:19fbc300b6c0e4af044435f8c7ac679c50fd44e1099cb49bf6377528204438ae
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [uwsgi]
+    environment:
+      DD_UWSGI_HOST: uwsgi
+      DD_UWSGI_PORT: "3031"
+    volumes:
+      - media:/usr/share/nginx/html/media
+    ports:
+      - "127.0.0.1:8082:8080"
+
+  uwsgi:
+    <<: *dojo
+    depends_on:
+      initializer:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_started
+    entrypoint: ["/wait-for-it.sh", "postgres:5432", "-t", "60", "--", "/entrypoint-uwsgi.sh"]
+
+  # Travail de fond : repérer les doublons, calculer les notes.
+  celeryworker:
+    <<: *dojo
+    depends_on:
+      initializer:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_started
+    entrypoint: ["/wait-for-it.sh", "postgres:5432", "-t", "60", "--", "/entrypoint-celery-worker.sh"]
+
+  # Prépare la base et crée le compte admin, puis s'arrête.
+  initializer:
+    <<: *dojo
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *dojo-env
+      DD_INITIALIZE: "true"
+      DD_ADMIN_USER: admin
+      DD_ADMIN_MAIL: admin@secureshop.local
+      DD_ADMIN_PASSWORD: ${DD_ADMIN_PASSWORD:?lancer avec suivi.py}
+    entrypoint: ["/wait-for-it.sh", "postgres:5432", "--", "/entrypoint-initializer.sh"]
+
+  postgres:
+    image: postgres:18.6-alpine@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b
+    restart: unless-stopped
+    environment:
+      PGDATA: /var/lib/postgresql/data
+      POSTGRES_DB: defectdojo
+      POSTGRES_USER: defectdojo
+      POSTGRES_PASSWORD: ${DD_DATABASE_PASSWORD:?lancer avec suivi.py}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "defectdojo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - base:/var/lib/postgresql/data
+
+  valkey:
+    image: valkey/valkey:9.1.2-alpine@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11
+    restart: unless-stopped
+    volumes:
+      - file:/data
+
+volumes:
+  base:
+  media:
+  file:
