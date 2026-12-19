@@ -4,6 +4,7 @@
 # Phase 3 : les images construites sont scannées avant d'être démarrées.
 # Depuis main seulement, les images vérifiées sont publiées puis signées.
 # Phase 4 : Checkov vérifie les Dockerfile et Kubernetes, puis OWASP ZAP attaque le site.
+# Après un merge, la nouvelle version part toute seule en préproduction (branche staging).
 name: CI
 
 on:
@@ -51,7 +52,13 @@ jobs:
       - run: pip install --require-hashes -r requirements-dev.txt
       - run: ruff check .
       - run: ruff format --check .
-      - run: pytest
+      # Moins de 80 % du code testé : le pipeline s'arrête.
+      - run: pytest --cov=app --cov-report=term-missing --cov-report=json:rapport-couverture.json --cov-fail-under=80
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rapport-couverture
+          path: api/rapport-couverture.json
 
   web:
     name: Web - lint et build
@@ -158,6 +165,10 @@ jobs:
       - name: Bloquer les failles hautes et critiques corrigeables
         run: |
           "$RUNNER_TEMP/trivy" fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 .
+      # Licences trop contraignantes (AGPL, usage non commercial...) : refusées.
+      - name: Bloquer les licences interdites du site
+        run: |
+          "$RUNNER_TEMP/trivy" fs --scanners license --severity CRITICAL --exit-code 1 web
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -248,6 +259,18 @@ jobs:
               --ignore-unfixed --exit-code 1 "secureshop-${image}:latest" || resultat=1
           done
           exit "$resultat"
+      # Les bibliothèques Python sont dans l'image : c'est là qu'on lit leur licence.
+      - name: Bloquer les licences interdites de l'API
+        run: |
+          "$RUNNER_TEMP/trivy" image --scanners license --format json \
+            --output rapport-licences.json secureshop-api:latest
+          "$RUNNER_TEMP/trivy" image --scanners license --pkg-types library \
+            --severity CRITICAL --exit-code 1 secureshop-api:latest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rapport-licences
+          path: rapport-licences.json
       - run: docker compose up --detach --wait --wait-timeout 120
       - name: Le site et l'API répondent
         run: |
@@ -309,6 +332,7 @@ jobs:
     permissions:
       packages: write
       id-token: write
+      attestations: write
     env:
       REGISTRE: ghcr.io/${{ github.repository_owner }}
       IDENTITE: https://github.com/${{ github.repository }}/.github/workflows/ci.yml@refs/heads/main
@@ -350,3 +374,71 @@ jobs:
             ./cosign verify --certificate-identity "$IDENTITE" \
               --certificate-oidc-issuer https://token.actions.githubusercontent.com "$image"
           done < empreintes.txt
+      # Provenance : quel dépôt, quel commit et quel pipeline ont fabriqué ces images.
+      - name: Préparer la liste des images
+        run: sed -E 's/^(.+)@sha256:(.+)$/\2  \1/' empreintes.txt > sommes.txt
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: sommes.txt
+      - name: Vérifier la provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          while read -r image; do
+            gh attestation verify "oci://$image" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yml" < /dev/null
+          done < empreintes.txt
+
+  deploy:
+    name: Déployer en préproduction
+    needs: publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: staging
+    # Seul droit : écrire dans le dépôt, pour mettre à jour la branche staging.
+    permissions:
+      contents: write
+    concurrency:
+      group: staging
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      API: repos/${{ github.repository }}
+    steps:
+      # La branche staging contient seulement ce que Kubernetes doit recevoir.
+      # Argo CD la suit : chaque commit y est un déploiement, signé par GitHub.
+      - name: Écrire la nouvelle version dans la branche staging
+        run: |
+          if [ "$(gh api "$API/git/ref/heads/main" --jq .object.sha)" != "$GITHUB_SHA" ]; then
+            echo "Une version plus récente arrive : rien à faire."
+            exit 0
+          fi
+
+          gh api "$API/contents/kustomization.yaml?ref=$GITHUB_SHA" \
+            --header "Accept: application/vnd.github.raw+json" > kustomization.yaml
+          sed -i -E "s/newTag: [0-9a-f]{40}/newTag: ${GITHUB_SHA}/" kustomization.yaml
+          [ "$(grep -c "newTag: ${GITHUB_SHA}" kustomization.yaml)" -eq 2 ]
+
+          gh api "$API/git/trees/$GITHUB_SHA?recursive=1" > fichiers.json
+          jq --rawfile kustomization kustomization.yaml '
+            [.tree[] | select(.path == "k8s" or .path == "db/init.sql" or .path == "web/nginx.conf")
+              | {path, mode, type, sha}]
+            | if length == 3 then . else error("fichiers manquants") end
+            | {tree: (. + [{path: "kustomization.yaml", mode: "100644", type: "blob", content: $kustomization}])}
+          ' fichiers.json > arbre.json
+          arbre=$(gh api "$API/git/trees" --input arbre.json --jq .sha)
+
+          # Le commit suit le déploiement précédent, s'il y en a un.
+          parent=$(gh api "$API/git/matching-refs/heads/staging" \
+            --jq '.[] | select(.ref == "refs/heads/staging") | .object.sha')
+          commit=$(jq --null-input --arg arbre "$arbre" --arg parent "$parent" --arg sha "$GITHUB_SHA" '
+            {message: "Déployer \($sha)", tree: $arbre, parents: ([$parent] - [""])}
+          ' | gh api "$API/git/commits" --input - --jq .sha)
+
+          if [ -n "$parent" ]; then
+            gh api --method PATCH "$API/git/refs/heads/staging" --field sha="$commit" --silent
+          else
+            gh api "$API/git/refs" --field ref=refs/heads/staging --field sha="$commit" --silent
+          fi
+          echo "Version $GITHUB_SHA envoyée en préproduction." >> "$GITHUB_STEP_SUMMARY"

@@ -10,3 +10,7 @@ dist/
 infra/.terraform/
 *.tfstate
 *.tfstate.*
+
+# Rapports de tests
+.coverage
+rapport-couverture.json
