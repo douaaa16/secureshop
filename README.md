@@ -108,6 +108,7 @@ Il faut Docker Desktop, `k3d`, `kubectl` et Terraform 1.11 ou plus. Le code est 
 k3d cluster create --config infra/k3d.yaml
 terraform -chdir=infra init
 terraform -chdir=infra apply
+uv run --no-project infra/coffre/installer.py
 ```
 
 Terraform installe Kyverno et Argo CD, et crée le mot de passe de la base : tiré au hasard,
@@ -124,6 +125,18 @@ les règles de sécurité depuis `main`. Le site est sur <http://localhost:8081>
 Argo CD applique tout seul ce qui entre dans `main` et annule les changements faits à la main.
 Pour déployer une nouvelle version : mettre son numéro de commit dans `newTag` (`kustomization.yaml`),
 puis passer par une pull request. Pour revenir en arrière : remettre l'ancien numéro.
+
+### Vault : des mots de passe temporaires
+
+L'API n'a pas de mot de passe fixe. Vault lui crée un compte PostgreSQL valable une heure, avec
+seulement les droits nécessaires. Le compte est remplacé automatiquement et l'ancien est supprimé.
+
+Vault se ferme à chaque arrêt du cluster. Après `k3d cluster start secureshop`, relancer
+`uv run --no-project infra/coffre/installer.py`. Les clés du coffre sont sur le PC, hors du dépôt,
+dans `.secureshop/vault.json` du dossier personnel : ce fichier ne doit jamais être partagé.
+
+Limites de la démonstration : une seule clé d'ouverture au lieu de plusieurs personnes, et pas de
+chiffrement TLS entre les conteneurs du cluster.
 
 Essai de la règle de signature : `kubectl apply -f demo/pirate.yaml` doit être refusé.
 
