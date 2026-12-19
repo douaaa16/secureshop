@@ -41,9 +41,23 @@ Arrêter : `docker compose down`. Arrêter et effacer les données : `docker com
 
 1. **API** : lint (Ruff) et tests (pytest) avec une base PostgreSQL jetable.
 2. **Web** : lint (ESLint) et build (Vite).
-3. **Images** : construction des images, démarrage et vérification que l'application répond.
+3. **Sécurité** : les contrôles du tableau plus bas.
+4. **Images** : construction, analyse, SBOM, démarrage et vérification que l'application répond.
+5. **Attaque** : OWASP ZAP attaque le site en marche.
 
-L'étape 3 ne démarre que si les étapes 1 et 2 et tous les contrôles de sécurité réussissent.
+Chaque étape ne démarre que si les précédentes réussissent. Après un merge dans `main`, deux étapes s'ajoutent :
+
+6. **Publication** : les images sont publiées, signées, et leur provenance est enregistrée.
+7. **Préproduction** : la nouvelle version est déployée sans intervention.
+
+```mermaid
+flowchart LR
+  C[Commit signé] --> P[Pull request] --> S[Contrôles] --> I[Images] --> Z[ZAP]
+  Z -- vert --> M[Merge dans main] --> G[Publier et signer] --> T[Branche staging]
+  T --> A[Argo CD] --> K[Kyverno vérifie] --> E[Préproduction]
+  S -- rouge --> B[Blocage et e-mail]
+  Z -- rouge --> B
+```
 
 ## Pour les développeurs : contrôles avant chaque commit
 
@@ -84,6 +98,8 @@ propose les nouvelles versions par pull request : elles passent les mêmes contr
 | Code (SAST) | Semgrep, avec une règle du projet contre les injections SQL | Alertes de niveau `WARNING` et `ERROR` |
 | Dépendances (SCA) | Trivy | Failles `HIGH` et `CRITICAL` qui ont un correctif |
 | Images `api` et `web` (phase 3) | Trivy | Failles `HIGH` et `CRITICAL` qui ont un correctif |
+| Tests de l'API | pytest-cov | Moins de 80 % du code testé |
+| Licences des dépendances | Trivy | Licences interdites (niveau `CRITICAL`, par exemple AGPL) |
 | Dockerfile et Kubernetes (phase 4) | Checkov | Toute règle non respectée, sauf celles justifiées dans `.checkov.yaml` |
 | Site et API en marche, DAST (phase 4) | OWASP ZAP | Risque moyen ou haut |
 
@@ -98,7 +114,8 @@ générés par `pip-compile --generate-hashes`, fixent aussi les dépendances in
 Après un merge dans `main`, les images vérifiées sont publiées sur GHCR
 (`ghcr.io/douaaa16/secureshop-api` et `secureshop-web`), puis signées avec Cosign.
 Il n'y a pas de clé secrète à garder : la signature est liée à l'identité du pipeline
-(`ci.yml` sur la branche `main`). Le SBOM de chaque image est dans l'artefact `sbom-images`.
+(`ci.yml` sur la branche `main`). La provenance (format SLSA) prouve quel commit et quel
+pipeline ont fabriqué l'image : `gh attestation verify oci://IMAGE --repo douaaa16/secureshop`. Le SBOM de chaque image est dans l'artefact `sbom-images`.
 
 ## Déployer tout l'environnement
 
@@ -112,8 +129,8 @@ uv run --no-project infra/coffre/installer.py
 ```
 
 Terraform installe Kyverno et Argo CD, et crée le mot de passe de la base : tiré au hasard,
-il n'est écrit ni dans Git, ni dans l'état de Terraform. Argo CD déploie ensuite SecureShop et
-les règles de sécurité depuis `main`. Le site est sur <http://localhost:8081>.
+il n'est écrit ni dans Git, ni dans l'état de Terraform. Argo CD déploie ensuite SecureShop
+(branche `staging`) et les règles de sécurité (branche `main`). Le site est sur <http://localhost:8081>.
 
 | Dossier | Rôle |
 |---|---|
@@ -122,9 +139,23 @@ les règles de sécurité depuis `main`. Le site est sur <http://localhost:8081>
 | `k8s/` et `kustomization.yaml` | SecureShop dans Kubernetes |
 | `politiques/` | Règles Kyverno : images signées obligatoires |
 
-Argo CD applique tout seul ce qui entre dans `main` et annule les changements faits à la main.
-Pour déployer une nouvelle version : mettre son numéro de commit dans `newTag` (`kustomization.yaml`),
-puis passer par une pull request. Pour revenir en arrière : remettre l'ancien numéro.
+### Déploiement automatique en préproduction
+
+Après chaque merge, le pipeline écrit la nouvelle version dans la branche `staging`. Argo CD la
+déploie et annule les changements faits à la main. Chaque commit de cette branche est un déploiement.
+Si la nouvelle version ne démarre pas, Kubernetes garde l'ancienne en marche.
+
+Revenir en arrière : annuler le dernier commit de `staging`, sans toucher à `main`.
+
+```bash
+git fetch origin
+git switch staging
+git pull
+git revert --no-edit HEAD
+git push
+```
+
+Ce projet n'a pas de production : le cluster local est la préproduction.
 
 ### Vault : des mots de passe temporaires
 
@@ -176,8 +207,15 @@ Sur un PC de 16 Go, arrêter d'abord le cluster : `k3d cluster stop secureshop`.
 
 ## Mesures avant / après
 
-| Mesure | Avant (phase 1) | Après (phase 2) |
+Chiffres relevés le 19 décembre 2026 dans Grafana et GitHub Actions.
+
+| Mesure | Avant DevSecOps (phase 1) | Après |
 |---|---|---|
-| Durée totale du pipeline vert | 1 min 16 s (CI n° 1), 1 min 5 s (CI n° 2) | 1 min 23 s (CI n° 4) |
-| Contrôles de sécurité automatiques | 0 | 3 |
+| Contrôles de sécurité automatiques | 0 | 8 : Gitleaks, Semgrep, CodeQL, Trivy (dépendances, images, licences), Checkov, OWASP ZAP |
+| Durée d'un pipeline vert | 1 min 16 s (CI n° 1), 1 min 5 s (CI n° 2) | Environ 3 à 5 min (CI n° 37 à 46) |
 | Injection SQL détectée par le pipeline | Non | Oui (CI n° 3) |
+| Failles trouvées | 0 (aucun contrôle) | 342, dont 138 corrigées et 204 suivies dans DefectDojo |
+| Temps moyen de correction (MTTR) | Non mesuré | 12,6 min, sur un petit projet corrigé tout de suite |
+| Pipelines arrêtés par un contrôle | Non mesuré | 6 |
+| Code de l'API couvert par les tests | Non mesuré | 100 % (seuil bloquant : 80 %) |
+| Note OpenSSF Scorecard | 5,5 / 10 (première mesure) | 6,5 / 10 |

@@ -15,6 +15,7 @@ configMapGenerator:
   - name: web-nginx
     files: [default.conf=web/nginx.conf]
 # Images publiées et signées par le pipeline. Le tag est le numéro du commit.
+# Dans la branche staging, le pipeline remplace ce numéro à chaque merge.
 images:
   - name: ghcr.io/douaaa16/secureshop-api
     newTag: 6a5b02d9e6f151aa1eb7adc4fd9a2486175eb75c
