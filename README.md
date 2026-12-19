@@ -56,6 +56,11 @@ pre-commit install
 Ensuite, chaque `git commit` est vérifié sur le PC. Un secret détecté bloque le commit.
 Ces contrôles peuvent être contournés : c'est pourquoi le pipeline les refait sur GitHub.
 
+## Mises à jour automatiques
+
+Les images de base et les actions sont fixées par empreinte. Chaque semaine, Dependabot
+propose les nouvelles versions par pull request : elles passent les mêmes contrôles que le reste.
+
 ## Contrôles de sécurité
 
 | Contrôle | Outil | Ce qui bloque le pipeline |
@@ -122,7 +127,7 @@ puis passer par une pull request. Pour revenir en arrière : remettre l'ancien n
 | Injection SQL dans la recherche | `api/app/main.py` | **Corrigée en phase 2** (bloquée par Semgrep, exécution CI n° 3) |
 | Conteneur de l'API exécuté en root | `api/Dockerfile` | **Corrigée en phase 3** (utilisateur `app`, n° 10001) |
 | Conteneur du site exécuté en root | `web/Dockerfile` | **Corrigée en phase 4** (utilisateur `nginx`, n° 101) |
-| Images de base non fixées par digest | `Dockerfile`, `compose.yaml` | Phase 3 |
+| Images de base non fixées par digest | `Dockerfile`, `compose.yaml` | **Corrigée en phase 5** (empreintes `sha256`) |
 | En-têtes de sécurité HTTP absents | `web/nginx.conf` | **Corrigée en phase 4** (trouvée par OWASP ZAP) |
 
 ## Mesures avant / après
