@@ -36,13 +36,6 @@ export default function App() {
     refresh(search);
   }
 
-  async function showCheaper() {
-    setMessage("");
-    const response = await fetch("/api/products/cheaper?max_price=500");
-    if (response.ok) setProducts(await response.json());
-    else setMessage("Impossible de charger les produits.");
-  }
-
   async function order(product) {
     const response = await fetch("/api/orders", {
       method: "POST",
@@ -66,9 +59,6 @@ export default function App() {
           onChange={(event) => setSearch(event.target.value)}
         />
         <button type="submit">Rechercher</button>
-        <button type="button" onClick={showCheaper}>
-          Moins de 500 DH
-        </button>
       </form>
       <p role="status">{message}</p>
       <ul>
