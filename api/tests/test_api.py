@@ -56,3 +56,13 @@ def test_search_blocks_sql_injection(client):
     response = client.get("/products/search", params={"q": "zzz' OR 1=1 --"})
     assert response.status_code == 200
     assert response.json() == []
+
+
+def test_cheaper_products(client):
+    products = client.get("/products/cheaper", params={"max_price": "500"}).json()
+    assert {p["name"] for p in products} == {"Souris sans fil", "Casque audio"}
+
+
+def test_cheaper_products_blocks_sql_injection(client):
+    response = client.get("/products/cheaper", params={"max_price": "0 OR 1=1"})
+    assert response.status_code == 422
