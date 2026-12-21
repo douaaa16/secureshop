@@ -18,6 +18,6 @@ configMapGenerator:
 # Dans la branche staging, le pipeline remplace ce numéro à chaque merge.
 images:
   - name: ghcr.io/douaaa16/secureshop-api
-    newTag: 47309218f09ab26ee612ee03d514753bf529ff64
+    newTag: a99d0947fbb31e852a3888340d891ca4165e7779
   - name: ghcr.io/douaaa16/secureshop-web
-    newTag: 47309218f09ab26ee612ee03d514753bf529ff64
+    newTag: a99d0947fbb31e852a3888340d891ca4165e7779
