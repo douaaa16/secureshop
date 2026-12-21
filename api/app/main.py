@@ -42,10 +42,12 @@ def search_products(q: str, conn: Connection) -> list[dict]:
 
 
 @app.get("/products/cheaper")
-def cheaper_products(max_price: str, conn: Connection) -> list[dict]:
+def cheaper_products(max_price: int, conn: Connection) -> list[dict]:
+    # max_price est forcément un nombre, et il est envoyé à part (%s).
     return conn.execute(
-        f"SELECT id, name, price_cents, stock FROM products "
-        f"WHERE published AND price_cents <= 100 * {max_price}"
+        "SELECT id, name, price_cents, stock FROM products "
+        "WHERE published AND price_cents <= 100 * %s ORDER BY price_cents",
+        (max_price,),
     ).fetchall()
 
 
