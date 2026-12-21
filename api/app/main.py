@@ -41,6 +41,14 @@ def search_products(q: str, conn: Connection) -> list[dict]:
     ).fetchall()
 
 
+@app.get("/products/cheaper")
+def cheaper_products(max_price: str, conn: Connection) -> list[dict]:
+    return conn.execute(
+        f"SELECT id, name, price_cents, stock FROM products "
+        f"WHERE published AND price_cents <= 100 * {max_price}"
+    ).fetchall()
+
+
 @app.post("/orders", status_code=201)
 def create_order(order: OrderIn, conn: Connection) -> dict:
     updated = conn.execute(
